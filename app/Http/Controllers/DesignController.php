@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Design;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class DesignController extends Controller
 {
@@ -30,6 +29,7 @@ class DesignController extends Controller
                 'image_path' => $design->image_path,
                 'image_url' => $design->image_url,
                 'estimated_price' => $design->estimated_price,
+                'duration_minutes' => $design->duration_minutes ?? $design->service?->duration_minutes ?? 120,
                 'is_featured' => $design->is_featured,
                 'service' => $design->service,
             ];
@@ -40,3 +40,4 @@ class DesignController extends Controller
         ]);
     }
 }
+

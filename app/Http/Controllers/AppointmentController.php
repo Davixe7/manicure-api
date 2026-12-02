@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
+use App\Models\Design;
 use App\Models\Service;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -14,18 +15,26 @@ class AppointmentController extends Controller
     private const WORK_START = '09:00';
     private const WORK_END = '18:00';
     private const SLOT_STEP_MINUTES = 30;
+    private const DEFAULT_DURATION_MINUTES = 120;
 
     public function availability(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
             'service_id' => ['required', 'integer', 'exists:services,id'],
+            'design_id' => ['nullable', 'integer', 'exists:designs,id'],
         ]);
 
         $service = Service::query()
             ->where('id', $validated['service_id'])
             ->where('is_active', true)
             ->firstOrFail();
+
+        $design = isset($validated['design_id'])
+            ? Design::query()->find($validated['design_id'])
+            : null;
+
+        $durationMinutes = $this->resolveDurationMinutes($service, $design);
 
         $date = Carbon::createFromFormat('Y-m-d', $validated['date'])->startOfDay();
 
@@ -34,20 +43,22 @@ class AppointmentController extends Controller
             return response()->json([
                 'date' => $validated['date'],
                 'service_id' => $service->id,
-                'duration_minutes' => $service->duration_minutes,
+                'design_id' => $design?->id,
+                'duration_minutes' => $durationMinutes,
                 'slots' => [],
             ]);
         }
 
         $slots = $this->calculateAvailableSlots(
             $validated['date'],
-            $service->duration_minutes
+            $durationMinutes
         );
 
         return response()->json([
             'date' => $validated['date'],
             'service_id' => $service->id,
-            'duration_minutes' => $service->duration_minutes,
+            'design_id' => $design?->id,
+            'duration_minutes' => $durationMinutes,
             'slots' => $slots,
         ]);
     }
@@ -70,6 +81,12 @@ class AppointmentController extends Controller
             ->where('is_active', true)
             ->firstOrFail();
 
+        $design = isset($validated['design_id'])
+            ? Design::query()->find($validated['design_id'])
+            : null;
+
+        $durationMinutes = $this->resolveDurationMinutes($service, $design);
+
         $date = Carbon::createFromFormat('Y-m-d', $validated['appointment_date']);
         if ($date->dayOfWeek === Carbon::SUNDAY) {
             return response()->json([
@@ -78,18 +95,18 @@ class AppointmentController extends Controller
         }
 
         $start = Carbon::createFromFormat('Y-m-d H:i', $validated['appointment_date'] . ' ' . $validated['start_time']);
-        $end = (clone $start)->addMinutes($service->duration_minutes);
+        $end = (clone $start)->addMinutes($durationMinutes);
 
         $workStart = Carbon::createFromFormat('Y-m-d H:i', $validated['appointment_date'] . ' ' . self::WORK_START);
         $workEnd = Carbon::createFromFormat('Y-m-d H:i', $validated['appointment_date'] . ' ' . self::WORK_END);
 
         if ($start->lt($workStart) || $end->gt($workEnd)) {
             return response()->json([
-                'message' => 'El horario seleccionado excede el horario de atención (' . self::WORK_START . ' - ' . self::WORK_END . ').',
+                'message' => 'El horario seleccionado excede el horario de atención (' . self::WORK_START . ' - ' . self::WORK_END . ') para la duración estimada de ' . $durationMinutes . ' minutos.',
             ], 422);
         }
 
-        $appointment = DB::transaction(function () use ($validated, $service, $start, $end) {
+        $appointment = DB::transaction(function () use ($validated, $service, $design, $start, $end) {
             $hasOverlap = Appointment::query()
                 ->where('appointment_date', $validated['appointment_date'])
                 ->whereIn('status', ['pending', 'confirmed'])
@@ -114,7 +131,7 @@ class AppointmentController extends Controller
 
             return Appointment::create([
                 'service_id' => $service->id,
-                'design_id' => $validated['design_id'] ?? null,
+                'design_id' => $design?->id,
                 'client_name' => $validated['client_name'],
                 'client_phone' => $validated['client_phone'],
                 'client_email' => $validated['client_email'] ?? null,
@@ -128,16 +145,29 @@ class AppointmentController extends Controller
 
         if (! $appointment) {
             return response()->json([
-                'message' => 'Ese horario ya no está disponible para la duración del servicio seleccionado.',
+                'message' => 'Ese horario ya no está disponible para la duración estimada seleccionada.',
             ], 409);
         }
 
-        $appointment->load(['service:id,name,base_price,duration_minutes', 'design:id,title,category']);
+        $appointment->load(['service:id,name,base_price,duration_minutes', 'design:id,title,category,duration_minutes']);
 
         return response()->json([
             'message' => 'Cita registrada con éxito.',
             'data' => $appointment,
         ], 201);
+    }
+
+    private function resolveDurationMinutes(Service $service, ?Design $design): int
+    {
+        if ($design && ! is_null($design->duration_minutes) && (int) $design->duration_minutes > 0) {
+            return (int) $design->duration_minutes;
+        }
+
+        if (! is_null($service->duration_minutes) && (int) $service->duration_minutes > 0) {
+            return (int) $service->duration_minutes;
+        }
+
+        return self::DEFAULT_DURATION_MINUTES;
     }
 
     private function calculateAvailableSlots(string $dateString, int $durationMinutes): array

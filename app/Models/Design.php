@@ -14,6 +14,7 @@ class Design extends Model
         'category',
         'image_path',
         'estimated_price',
+        'duration_minutes',
         'is_featured',
     ];
 
@@ -21,6 +22,7 @@ class Design extends Model
     {
         return [
             'estimated_price' => 'decimal:2',
+            'duration_minutes' => 'integer',
             'is_featured' => 'boolean',
         ];
     }
