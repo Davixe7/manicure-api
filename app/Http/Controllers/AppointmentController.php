@@ -17,6 +17,25 @@ class AppointmentController extends Controller
     private const SLOT_STEP_MINUTES = 30;
     private const DEFAULT_DURATION_MINUTES = 120;
 
+    public function index(Request $request): JsonResponse
+    {
+        $query = Appointment::query()
+            ->with([
+                'service:id,name,base_price,duration_minutes',
+                'design:id,title,category,image_path,estimated_price,duration_minutes',
+            ])
+            ->orderByDesc('appointment_date')
+            ->orderBy('start_time');
+
+        if ($request->filled('status') && $request->string('status') !== 'all') {
+            $query->where('status', $request->string('status'));
+        }
+
+        return response()->json([
+            'data' => $query->get(),
+        ]);
+    }
+
     public function availability(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -38,7 +57,6 @@ class AppointmentController extends Controller
 
         $date = Carbon::createFromFormat('Y-m-d', $validated['date'])->startOfDay();
 
-        // Domingo cerrado (0 = domingo en Carbon)
         if ($date->dayOfWeek === Carbon::SUNDAY) {
             return response()->json([
                 'date' => $validated['date'],
@@ -149,12 +167,34 @@ class AppointmentController extends Controller
             ], 409);
         }
 
-        $appointment->load(['service:id,name,base_price,duration_minutes', 'design:id,title,category,duration_minutes']);
+        $appointment->load([
+            'service:id,name,base_price,duration_minutes',
+            'design:id,title,category,image_path,estimated_price,duration_minutes',
+        ]);
 
         return response()->json([
             'message' => 'Cita registrada con éxito.',
             'data' => $appointment,
         ], 201);
+    }
+
+    public function update(Request $request, Appointment $appointment): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:pending,confirmed,completed,cancelled'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $appointment->update($validated);
+        $appointment->load([
+            'service:id,name,base_price,duration_minutes',
+            'design:id,title,category,image_path,estimated_price,duration_minutes',
+        ]);
+
+        return response()->json([
+            'message' => 'Cita actualizada.',
+            'data' => $appointment,
+        ]);
     }
 
     private function resolveDurationMinutes(Service $service, ?Design $design): int

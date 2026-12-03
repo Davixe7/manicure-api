@@ -12,24 +12,31 @@ class ManicureCatalogSeeder extends Seeder
     {
         $servicesData = [
             [
-                'name' => 'Manicure Rusa y Semipermanente',
-                'description' => 'Limpieza profunda de cutícula, nivelación y esmaltado gel de larga duración.',
-                'base_price' => 25.00,
-                'duration_minutes' => 60,
-                'is_active' => true,
-            ],
-            [
-                'name' => 'Soft Gel Extensions',
-                'description' => 'Extensiones ligeras con acabado natural y brillo espejo.',
-                'base_price' => 38.00,
+                'name' => 'Rubber',
+                'description' => 'Nivelación y refuerzo con base rubber.',
+                'base_price' => 8.00,
                 'duration_minutes' => 90,
                 'is_active' => true,
             ],
             [
-                'name' => 'Esculpidas en Polygel / Acrílico',
-                'description' => 'Estructura personalizada, largo a elección y acabado editorial.',
-                'base_price' => 45.00,
+                'name' => 'Pedicures',
+                'description' => 'Limpieza, exfoliación y esmaltado de pies.',
+                'base_price' => 5.00,
+                'duration_minutes' => 60,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Jelly tips',
+                'description' => 'Extensiones traslúcidas tipo jelly con acabado brillante.',
+                'base_price' => 10.00,
                 'duration_minutes' => 120,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Uñas clásicas',
+                'description' => 'Tips plásticos tradicionales con pega de uñas y acabado clásico.',
+                'base_price' => 7.00,
+                'duration_minutes' => 90,
                 'is_active' => true,
             ],
         ];
@@ -43,25 +50,29 @@ class ManicureCatalogSeeder extends Seeder
             return [$service->name => $service];
         });
 
+        Service::whereNotIn('name', array_column($servicesData, 'name'))->update([
+            'is_active' => false,
+        ]);
+
         $categories = [
             [
                 'category' => 'Minimalista',
-                'service_id' => $services['Manicure Rusa y Semipermanente']->id,
+                'service_id' => $services['Rubber']->id,
                 'base_price' => 30.00,
             ],
             [
                 'category' => 'Novias',
-                'service_id' => $services['Soft Gel Extensions']->id,
+                'service_id' => $services['Jelly tips']->id,
                 'base_price' => 45.00,
             ],
             [
                 'category' => 'Nail Art 3D',
-                'service_id' => $services['Esculpidas en Polygel / Acrílico']->id,
+                'service_id' => $services['Jelly tips']->id,
                 'base_price' => 55.00,
             ],
             [
                 'category' => 'Acrílico',
-                'service_id' => $services['Esculpidas en Polygel / Acrílico']->id,
+                'service_id' => $services['Uñas clásicas']->id,
                 'base_price' => 50.00,
             ],
         ];
